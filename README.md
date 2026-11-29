@@ -21,12 +21,12 @@
 
 AI agents spend real time thinking, planning, indexing and executing. MeshAd turns that idle window into a premium, privacy-safe ad placement:
 
-- the campaign appears only while the agent is processing;
-- it disappears when the answer is ready;
-- prompts, code, files, repositories and model responses never leave the user's machine;
-- publishers earn from useful, clearly-labelled sponsorships;
-- advertisers reach builders at the exact moment they are buying tools, infra and compute.
-- developers receive money through a controlled MeshAd ledger: earnings start pending, mature after antifraud checks, then become payable. Payouts are coming soon, via Stripe Connect, PayPal and USDC (Solana), with manual review at the start;
+- the CLI detects a wait from output timing and can show a campaign during that detected wait;
+- removal is triggered when activity resumes;
+- MeshAd never reads prompts, code or model responses;
+- eligible sponsorships can generate publisher earnings;
+- advertisers can reach developers during a detected wait;
+- earnings enter a ledger and mature for 30 days. The implemented payout flow requires a request and admin approval: Stripe Connect requires KYC (US$10 minimum); USDC is sent manually (US$50 minimum). PayPal depends on availability. Methods require operational configuration;
 - the owner keeps control over revenue share, publisher suspension, payout methods, moderation and payout settlement.
 
 > Never spy. Never interrupt. Never degrade.
@@ -37,10 +37,6 @@ AI agents spend real time thinking, planning, indexing and executing. MeshAd tur
 
 ![MeshAd landing](assets/meshad-landing.png)
 
-### Publisher dashboard
-
-![MeshAd publisher dashboard](assets/meshad-publisher.png)
-
 ### Advertiser dashboard
 
 ![MeshAd advertiser dashboard](assets/meshad-advertiser.png)
@@ -48,26 +44,25 @@ AI agents spend real time thinking, planning, indexing and executing. MeshAd tur
 ## Install the CLI
 
 ```bash
-curl -fsSL https://meshad.io/install | sh   # 0.5.0, with the games, the waiting ad and news
+curl -fsSL https://meshad.io/install | sh
 meshad init
 ```
 
 Try it first, with no account: after install, `meshad demo` plays fictional ads
 offline — no network, nothing saved.
 
-The npm package [`@meshad/cli`](https://www.npmjs.com/package/@meshad/cli)
-is still an older version. Do not use `npm` or `npx` until a later publish.
-This repository's [`cli/`](cli) is **0.5.0**, mirrored from the private core:
-Wait Runner, Termo Dev, Snake, Flappy Term, Meshad Blocks, Slide 2048 and
-Daily Mate, plus the opt-in news view. You can also install from this repo:
+The published [`@meshad/cli`](https://www.npmjs.com/package/@meshad/cli)
+package is still version 0.2.0. This repository’s [`cli/`](cli) mirror is
+version 0.5.0, with seven games and an optional news view. To install the
+mirror from a clone:
 
 ```bash
-git clone https://github.com/DiegoLial/meshad.git && npm install -g ./meshad/cli
+git clone https://github.com/DiegoLial/meshad.git
+npm install -g ./meshad/cli
 meshad play
 ```
 
-See [`cli/README.md`](cli/README.md) for the full command reference and the
-privacy contract in detail.
+See [`cli/README.md`](cli/README.md) for usage, games and the privacy contract. Run `meshad --help` for commands.
 
 ## Embed the SDK
 
@@ -93,9 +88,9 @@ API reference and signed-pack verification). The same content also lives at
 
 ```txt
 1. Install MeshAd in an AI-agent workflow.
-2. The client observes only timing metadata: idle_start, idle_end, duration, anon_id, terminal_type.
-3. A signed campaign is rendered while the agent thinks.
-4. The campaign is cleared automatically when the agent answers.
+2. The CLI uses output timing to detect a wait.
+3. An eligible signed campaign can be rendered during that detected wait.
+4. Renewed activity triggers removal of the campaign.
 5. Valid impressions are recorded and publisher earnings accrue.
 ```
 
@@ -110,7 +105,11 @@ MeshAd does not collect:
 - terminal output content;
 - project context.
 
-The public telemetry contract is intentionally tiny and auditable.
+The telemetry schema requires `event`, `ts`, `anon_id`, `terminal_type` and
+`sdk_version`; `duration_ms`, `ad_id` and `surface` are allowed for applicable
+events. Other requests have their own data: device registration and linking,
+ad retrieval, the optional news feed and voluntary leaderboard participation.
+Game points never become money; news is not a paid ad format.
 
 ## Launch architecture
 
@@ -131,6 +130,7 @@ MeshAd API ── campaign auction ── signed ad pack
 This public repository is the launch/landing hub: screenshots, positioning,
 public-facing documentation, and a mirror of the CLI's source (`cli/`) so it
 can be installed without access to the private core.
+The mirror has not yet been synced with the core main described below.
 
 The production core (API, auction, fraud detection, ledger, dashboard)
 remains private.
@@ -142,15 +142,29 @@ remains private.
 
 ## Status
 
-MeshAd is live at [meshad.io](https://meshad.io).
+MeshAd is live at [meshad.io](https://meshad.io). The core deployment is at
+`6147838`; core main is at `42b2642` and is not yet deployed. The core Caddy
+configuration routes meshad.io to the dashboard, not this repository’s `index.html`.
 
 - Try it with no account: `meshad demo` runs offline with fictional ads.
 - Revenue share: 60% of net revenue goes to the developer; the first 1,000 developers get 70% for their first 12 months.
-- Payouts: coming soon, via Stripe Connect, PayPal and USDC (Solana), with manual review at the start.
+- There is no paid volume to report yet.
+- Payout requests and admin approval are implemented. Earnings mature after 30 days; Stripe Connect requires KYC and has a US$10 minimum, while manual USDC has a US$50 minimum. PayPal depends on availability; all methods depend on configuration.
 
 ```bash
-npx @meshad/cli demo
-# or: npm install -g @meshad/cli && meshad demo
+meshad demo  # after installing via the script or the local cli/ mirror
 ```
+
+## On core main, coming in the next deploy
+
+Core main includes colored daily puzzles, prototype VS Code and Chrome
+extensions, and an SDK example with a real agent. These are not yet in this
+CLI mirror or deployed to meshad.io.
+
+It also includes experimental privacy-first targeting, disabled by default
+and enabled only with consent. Interests are chosen on the device; everyone
+receives the same candidate pack, with selection performed locally. Health and
+medicine campaigns cannot target interests and are for a general audience.
+Experimental candidates are not billed. No revenue improvement is promised.
 
 If you believe agent workflows deserve a business model that respects developers, star this repository.

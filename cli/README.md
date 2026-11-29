@@ -1,15 +1,17 @@
 # @meshad/cli
 
-O client do MeshAd: detecta a espera do agente de IA, mostra ads no rodapé do terminal (linha única, bloco ou painel com borda — cores e emoji configuráveis) e os remove no instante em que a resposta chega.
+O client do MeshAd: detecta a espera do agente de IA, mostra ads no rodapé do terminal (linha única, bloco ou painel com borda — cores e emoji configuráveis) e aciona a remoção quando a atividade volta.
 
-Zero dependências externas — o contrato de telemetria (`packages/schema`) é vendorizado em `src/schema/` para que este pacote seja instalável fora do monorepo (`npm install -g`). Mantenha os dois em sync — `test/schema-sync.test.js` garante isso. Este diretório também é espelhado publicamente em `github.com/DiegoLial/meshad/cli` para instalação por quem não tem acesso ao core privado — copie as mudanças de `src/`, `bin/` e `package.json` para lá ao alterar o CLI.
+Zero dependências externas — o contrato de telemetria (`packages/schema`) é vendorizado em `src/schema/` para que este pacote seja instalável fora do monorepo (`npm install -g`). Mantenha os dois em sync — `test/schema-sync.test.js` garante isso. Este diretório público espelha o código executável (`src/`, `bin/` e `package.json`) do core; testes podem ter adaptações para o mirror. A sincronização deve ser verificada ao atualizar o CLI.
+
+Este mirror ainda não foi sincronizado com a main do core `42b2642`, que não está em produção. Puzzles diários coloridos, protótipos de extensões e a seleção local experimental estão na main do core, previstos para o próximo deploy; não são funcionalidades deste mirror.
 
 ## Instalar e usar (dentro do monorepo)
 
 ```bash
 npm install
 node bin/meshad.js init          # opt-in explícito + registro
-node bin/meshad.js demo          # agente simulado, fluxo real de anúncio
+node bin/meshad.js demo          # anúncios fictícios, offline
 node bin/meshad.js run -- aider  # wrapper para qualquer CLI
 node bin/meshad.js earnings      # seus ganhos, direto do ledger
 npm test                           # testes (FSM, telemetria, cache, render, schema-sync, e2e)
@@ -26,29 +28,31 @@ meshad play blocks     # Meshad Blocks: ←→ move, ↑/X gira, Z gira ao contr
 meshad play slide      # Slide 2048: setas / WASD / hjkl (Esc guarda os pontos)
 meshad play chess      # Mate do Dia: digite o lance (e2e4, Nf3) + Enter
 meshad play            # menu com todos os jogos, placar e manchetes
+meshad play --join-leaderboard <apelido> # adesão voluntária ao placar público
+meshad play --leave-leaderboard          # sair do placar
+meshad play runner --no-submit            # jogar sem enviar esta partida
 meshad run --play -- claude   # dentro do tmux: abre o jogo num split quando a espera passa do min_wait
 ```
 
-`play` é um processo separado, com TTY próprio (tela alternativa): ele nunca lê nem repassa o stdin do agente. A única ponte com `meshad run --play` é o arquivo `play-state.json` no diretório de config (`{"state":"waiting"|"idle","ts":…}`, escrita atômica) — o jogo congela quando o agente está respondendo e retoma quando volta a pensar; Espaço continua jogando (free-play). Sem `run --play`, `meshad play` é free-play puro: nenhuma telemetria, nenhuma impressão, nenhuma rede. Mesma data UTC + mesmo jogo = mesma semente (mesma palavra, mesmos obstáculos); ao fim sai uma string para copiar, sem link.
+`play` é um processo separado, com TTY próprio (tela alternativa): ele nunca lê nem repassa o stdin do agente. A única ponte com `meshad run --play` é o arquivo `play-state.json` no diretório de config (`{"state":"waiting"|"idle","ts":…}`, escrita atômica) — o jogo congela quando o agente está respondendo e retoma quando volta a pensar; Espaço continua jogando (free-play). Sem `run --play`, o jogo funciona em modo local. O placar é voluntário e as manchetes podem buscar o feed pela rede. Mesma data UTC + mesmo jogo = mesma semente (mesma palavra, mesmos obstáculos); ao fim sai uma string para copiar, sem link.
 
-Visual: cores em truecolor / 256 / 16 conforme `COLORTERM` e `TERM`; `NO_COLOR` (qualquer valor) ou saída sem TTY = texto simples, ainda jogável. O céu do jogo esquenta conforme o agente demora (só cosmético — não altera o motor nem o replay). Quando a resposta chega, aparece um cartão "SUA RESPOSTA ESTÁ PRONTA" (Espaço continua, Esc volta ao agente). Streaks e recordes ficam só em `play-streaks.json` (0600, local, nunca enviados). Manchetes: `meshad` → Manchetes (filtro local pelos seus tópicos; `MESHAD_NEWS_FIXTURE=<arquivo.json>` troca a fonte por um arquivo, só para demos).
+Visual: cores em truecolor / 256 / 16 conforme `COLORTERM` e `TERM`; `NO_COLOR` (qualquer valor) ou saída sem TTY = texto simples, ainda jogável. O céu do jogo esquenta conforme o agente demora (só cosmético — não altera o motor nem o replay). Quando a resposta chega, aparece um cartão "SUA RESPOSTA ESTÁ PRONTA" (Espaço continua, Esc volta ao agente). Streaks e recordes locais ficam em `play-streaks.json` (0600). Ao aderir voluntariamente ao placar, um apelido público e, ao enviar uma partida, jogo, data, pontuação e registro de jogadas são enviados para validação. Pontos nunca viram dinheiro. Manchetes: `meshad` → Manchetes (feed de notícias, com filtro local pelos seus tópicos; não é formato publicitário pago). `MESHAD_NEWS_FIXTURE=<arquivo.json>` troca a fonte por um arquivo para demos; Metrópoles é demo — sem parceria.
 
 Patrocínio: um anúncio `ascii_panel` pode trazer `render.game` (`runner` | `termo`) dentro da assinatura Ed25519. O `play` reverifica a assinatura com a chave pública local antes de desenhar a skin; se falhar, joga sem skin. Fora do tmux, `run --play` só escreve o estado e avisa para abrir `meshad play` em outro painel (nenhuma impressão é contada).
 
 ## Instalar como usuário final (fora do monorepo)
 
 ```bash
-curl -fsSL https://meshad.io/install | sh   # 0.5.0, com os jogos, o anúncio de espera e as notícias
+curl -fsSL https://meshad.io/install | sh
 meshad demo                                  # anúncios fictícios, offline, sem conta
 meshad init
 ```
 
-O pacote no npm ainda não está nesta versão (não use `npm`/`npx` por enquanto).
-A partir deste diretório (ou de um clone do mirror público): `npm install -g .`.
+O pacote `@meshad/cli` publicado no npm ainda está na versão 0.2.0. Este mirror é a versão 0.5.0; para instalá-lo a partir deste diretório em um clone, use `npm install -g .`.
 
 ## Privacidade em 10 linhas
 
-1. Só 5 sinais saem da máquina: início/fim de processamento, duração, um UUID anônimo rotacionável e o tipo do terminal.
+1. MeshAd nunca lê prompt, código ou resposta. A telemetria exige `event`, `ts`, `anon_id`, `terminal_type` e `sdk_version`; conforme o evento, admite `duration_ms`, `ad_id` e `surface`. Registro/vínculo de dispositivo, busca de anúncios, placar voluntário e notícias usam outras requisições.
 2. Todo evento é validado contra o schema público (`packages/schema`) **antes** de entrar na fila — um evento fora do contrato lança exceção (bug, não condição).
 3. `meshad status --explain` mostra o último batch enviado, byte a byte, e o destino.
 4. O wrapper `run` observa apenas o *timing* dos bytes do seu comando — os chunks passam intactos, o detector vê só timestamps.
