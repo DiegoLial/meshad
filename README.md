@@ -130,7 +130,7 @@ MeshAd API ── campaign auction ── signed ad pack
 This public repository is the launch/landing hub: screenshots, positioning,
 public-facing documentation, and a mirror of the CLI's source (`cli/`) so it
 can be installed without access to the private core.
-The mirror has not yet been synced with the core main described below.
+The CLI mirror is version 0.5.0 and may differ from the private core.
 
 The production core (API, auction, fraud detection, ledger, dashboard)
 remains private.
@@ -142,29 +142,29 @@ remains private.
 
 ## Status
 
-MeshAd is live at [meshad.io](https://meshad.io). The core deployment is at
-`6147838`; core main is at `42b2642` and is not yet deployed. The core Caddy
-configuration routes meshad.io to the dashboard, not this repository’s `index.html`.
+MeshAd is live at [meshad.io](https://meshad.io). Core main `dfa9eb2` was
+deployed on 29 November 2026 at 15:55 UTC−3. Caddy routes meshad.io to the
+dashboard, not this repository’s `index.html`.
 
 - Try it with no account: `meshad demo` runs offline with fictional ads.
 - Revenue share: 60% of net revenue goes to the developer; the first 1,000 developers get 70% for their first 12 months.
-- There is no paid volume to report yet.
 - Payout requests and admin approval are implemented. Earnings mature after 30 days; Stripe Connect requires KYC and has a US$10 minimum, while manual USDC has a US$50 minimum. PayPal depends on availability; all methods depend on configuration.
 
 ```bash
 meshad demo  # after installing via the script or the local cli/ mirror
 ```
 
-## On core main, coming in the next deploy
+## Games, extensions and targeting
 
-Core main includes colored daily puzzles, prototype VS Code and Chrome
-extensions, and an SDK example with a real agent. These are not yet in this
-CLI mirror or deployed to meshad.io.
+Visit [meshad.io](https://meshad.io) for the games showcase and extension
+downloads when the landing PR is available. The VS Code and Chrome extensions
+are beta and require manual installation. The Chrome extension has been tested
+only on demo pages. The extensions are not part of this CLI mirror.
 
-It also includes experimental privacy-first targeting, disabled by default
-and enabled only with consent. Interests are chosen on the device; everyone
-receives the same candidate pack, with selection performed locally. Health and
-medicine campaigns cannot target interests and are for a general audience.
-Experimental candidates are not billed. No revenue improvement is promised.
+Experimental privacy-first targeting is opt-in and disabled by default.
+Interests are chosen on the device; everyone receives the same candidate pack,
+with selection performed locally. Health and medicine campaigns cannot target
+interests and are for a general audience. Experimental candidates are not billed.
+No revenue improvement is promised.
 
 If you believe agent workflows deserve a business model that respects developers, star this repository.

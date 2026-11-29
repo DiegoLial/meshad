@@ -4,7 +4,7 @@ O client do MeshAd: detecta a espera do agente de IA, mostra ads no rodapé do t
 
 Zero dependências externas — o contrato de telemetria (`packages/schema`) é vendorizado em `src/schema/` para que este pacote seja instalável fora do monorepo (`npm install -g`). Mantenha os dois em sync — `test/schema-sync.test.js` garante isso. Este diretório público espelha o código executável (`src/`, `bin/` e `package.json`) do core; testes podem ter adaptações para o mirror. A sincronização deve ser verificada ao atualizar o CLI.
 
-Este mirror ainda não foi sincronizado com a main do core `42b2642`, que não está em produção. Puzzles diários coloridos, protótipos de extensões e a seleção local experimental estão na main do core, previstos para o próximo deploy; não são funcionalidades deste mirror.
+O core `dfa9eb2` foi implantado em 29/11/2026 às 15:55 (UTC-3). Este mirror do CLI pode diferir do core e não inclui as extensões. Em [meshad.io](https://meshad.io), a vitrine dos jogos e os downloads das extensões estarão disponíveis quando o PR da landing subir. As extensões para VS Code e Chrome são beta e exigem instalação manual; a do Chrome foi testada apenas em páginas de demonstração. A segmentação experimental é opt-in, desligada por padrão e não promete ganho.
 
 ## Instalar e usar (dentro do monorepo)
 
