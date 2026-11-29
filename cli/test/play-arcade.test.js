@@ -72,11 +72,11 @@ function flappyKey(g) {
 
 // ── menu, tick rates ────────────────────────────────────────────────────────
 
-test('GAMES lists the seven games in picker order; the session menu starts each one by number', () => {
-  assert.deepEqual(GAMES, ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess']);
+test('GAMES lists the ten games in picker order; the session menu starts each one by number (1–9, then 0)', () => {
+  assert.deepEqual(GAMES, ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess', 'farois', 'equilibrio', 'trilha']);
   GAMES.forEach((g, i) => {
     const { s } = make(null);
-    s.key(String(i + 1));
+    s.key(String((i + 1) % 10));
     assert.equal(s.game, g);
   });
 });
@@ -487,7 +487,10 @@ test('coloured views: blocks has 7 distinct piece colours, a ghost and a next pr
     assert.ok(out.includes(`2;${r};${g};${b}`), `${hex} drawn`);
   }
   assert.match(strip(out), /NEXT/);
-  assert.ok(out.includes('▀'), 'half-block pixels');
+  assert.ok(!out.includes('▀'), 'com altura, cada célula é sólida (2 colunas × 1 linha), sem meia-quadra');
+  assert.match(strip(out), /\[\]/, 'fantasma em contorno');
+  const short = s.render(80, 24).join('\n');
+  assert.ok(short.includes('▀'), 'sem altura, meia-quadra');
   const idle = blocks.create(1);
   const ghost = arcadeViews.blocksView({ s: idle, started: true }, { style, cols: 80, rows: 30, pulse: term.pulseFor(0) }).join('\n');
   const noGhost = arcadeViews.blocksView({ s: { ...idle, over: true }, started: true }, { style, cols: 80, rows: 30, pulse: term.pulseFor(0) }).join('\n');
@@ -628,7 +631,7 @@ test('submit sends {game, date, score, log} in the exact format the API replays,
       assert.deepEqual(Object.keys(sent.body).sort(), ['date', 'game', 'log', 'score']);
       assert.deepEqual(sent.body, { game, date: DATE, score: r.score, log: r.log });
     }
-    assert.deepEqual(lb.GAMES, GAMES);
+    assert.deepEqual(lb.GAMES, GAMES.slice(0, 7), 'os puzzles diários ficam fora do ranking');
     await assert.rejects(lb.submit({ game: 'pong', date: DATE, score: 1, log: [] }, { dir, apiUrl: mock.url }), (e) => e.code === 'bad_result');
     await assert.rejects(lb.submit({ game: 'snake', date: DATE, score: 1.5, log: [] }, { dir, apiUrl: mock.url }), (e) => e.code === 'bad_result');
   } finally { await mock.close(); }

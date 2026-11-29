@@ -11,7 +11,8 @@
  * Two guarantees live here:
  *
  *  1. Host allowlist (always on). A request whose host is not in ALLOWED_HOSTS
- *     is refused BEFORE any connection is attempted. The list is hard-coded in
+ *     is refused BEFORE any connection is attempted; the allowlisted hosts are
+ *     https-only, and no request follows a redirect (`redirect: 'error'`). The list is hard-coded in
  *     source — never read from config or env — so a tampered config cannot
  *     redirect egress. The one escape hatch is the developer override below.
  *
@@ -85,16 +86,22 @@ function warnCarveOutOnce(host) {
  * target host; honours the developer override.
  */
 async function meshFetch(url, opts = {}) {
-  const host = new URL(url).host;
+  const { host, protocol } = new URL(url);
+  // A redirect is the server choosing the destination: following it would
+  // carry the request (body, bearer key) past the allowlist. Never follow one.
+  const locked = { ...opts, redirect: 'error' };
 
   if (ALLOWED_HOSTS.has(host)) {
-    return globalThis.fetch(url, opts);
+    // The public hosts are https-only — the allowlist is about who we talk
+    // to, and over plaintext that is whoever sits on the path.
+    if (protocol !== 'https:') throw new Error(`meshad: refusing non-https egress to ${host}`);
+    return globalThis.fetch(url, locked);
   }
 
   const dev = devOverrideHost();
   if (dev && host === dev) {
     warnCarveOutOnce(host);
-    return globalThis.fetch(url, opts);
+    return globalThis.fetch(url, locked);
   }
 
   throw new Error(`meshad: refusing egress to non-allowlisted host: ${host}`);

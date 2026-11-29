@@ -14,7 +14,7 @@ const path = require('node:path');
 const { writeFileAtomic } = require('../config');
 
 const FILE = 'play-streaks.json';
-const GAME_KEYS = ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess'];
+const GAME_KEYS = ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess', 'farois', 'equilibrio', 'trilha'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_INT = 1_000_000;
 

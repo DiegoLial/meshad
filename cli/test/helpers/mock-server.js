@@ -32,7 +32,7 @@ const DEFAULT_NEWS_ITEMS = [
   { id: 'n3', topic: 'topic:security', topics: ['topic:security'], title: 'OWASP Top Ten', url: 'https://owasp.org/www-project-top-ten/', source: 'owasp.org' },
 ];
 
-function startMockServer({ minWaitMs = 3000, tamperSignatures = false, gameAd = null, newsItems = DEFAULT_NEWS_ITEMS, noAds = false } = {}) {
+function startMockServer({ minWaitMs = 3000, tamperSignatures = false, gameAd = null, newsItems = DEFAULT_NEWS_ITEMS, noAds = false, cta = null } = {}) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const publicKeyB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
 
@@ -46,7 +46,7 @@ function startMockServer({ minWaitMs = 3000, tamperSignatures = false, gameAd = 
       campaign_id: `cmp_mock${n}`,
       format: 'text_line',
       min_wait_ms: minWaitMs,
-      render: { text, lines: [text], cta: `mesh.io/mock${n}`, color: 'dim', emoji: null },
+      render: { text, lines: [text], cta: cta || `mesh.io/mock${n}`, color: 'dim', emoji: null },
     };
     let signature = crypto.sign(null, Buffer.from(canonicalAdJson(ad)), privateKey).toString('base64');
     if (tamperSignatures) signature = Buffer.from('bogus-signature-bytes-here').toString('base64');

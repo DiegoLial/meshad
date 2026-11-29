@@ -110,10 +110,11 @@ function driveTty(args, env, steps, { timeout = 25000 } = {}) {
     }, timeout);
     const pump = () => {
       while (i < steps.length) {
-        const m = steps[i].wait.exec(stripAnsi(out.slice(consumed)));
+        const m = steps[i].wait.exec(stripAnsi(out).slice(consumed));
         if (!m) return;
-        // advance past the whole chunk seen so far: later steps wait for NEW output
-        consumed = out.length;
+        // Advance past the match only: under load "all set" and the menu arrive in one chunk,
+        // and skipping the whole chunk made the next step wait forever.
+        consumed += m.index + m[0].length;
         const { send } = steps[i];
         i++;
         if (send) p.stdin.write(send);
@@ -658,7 +659,7 @@ test('playMenu: Join leaderboard asks for a nickname with inline validation, the
   console.log = (...a) => logged.push(a.join(' '));
   try {
     const p = playMenu({ dir, runGame: async () => {}, ...io });
-    await press(io, ...Array(7).fill(DOWN), ENTER); // runner … chess → Join leaderboard
+    await press(io, ...Array(10).fill(DOWN), ENTER); // runner … trilha → Join leaderboard
     const s = settled(p);
     await press(io, 'a', 'b', ENTER); // too short
     assert.match(io.plain(), /handle must be 3-16 characters/);
@@ -695,7 +696,7 @@ test('playMenu: Esc in the nickname prompt joins nothing; a taken handle reports
   console.error = (...a) => errs.push(a.join(' '));
   try {
     const p = playMenu({ dir, runGame: async () => {}, ...io });
-    await press(io, ...Array(7).fill(DOWN), ENTER); // Join leaderboard
+    await press(io, ...Array(10).fill(DOWN), ENTER); // Join leaderboard
     await press(io, 'x', ESC); // cancel the nickname prompt
     assert.equal(mock.received.games.length, 0);
     await press(io, ENTER); // menu reopened on "Join": try again
@@ -722,7 +723,7 @@ test('playMenu: Leave leaderboard is enabled once joined, removes the handle (se
   console.log = (...a) => logged.push(a.join(' '));
   try {
     const p = playMenu({ dir, runGame: async () => {}, ...io });
-    await press(io, ...Array(8).fill(DOWN), ENTER); // runner … chess → Change nickname → Leave
+    await press(io, ...Array(11).fill(DOWN), ENTER); // runner … trilha → Change nickname → Leave
     for (let i = 0; i < 50 && !mock.received.games.some((g) => g.method === 'DELETE'); i++) await new Promise((r) => setTimeout(r, 20));
     await new Promise((r) => setTimeout(r, 50));
     const del = mock.received.games.find((g) => g.method === 'DELETE');

@@ -12,6 +12,7 @@ const flappy = require('./flappy');
 const blocks = require('./blocks');
 const chess = require('./chess');
 const { Framebuffer, heatColor, mix, rgbOf } = require('./term');
+const { displayWidth } = require('../creative');
 
 const same = (a, b) => String(a) === String(b);
 const center = (s, w) => {
@@ -71,7 +72,7 @@ function snakeView(game, { style, cols, rows, pulse }) {
   const cw = big ? 2 : 1;
   const half = style.on && !(big && rows >= 24);
   const base = heatColor(game.started ? pulse.t : 0);
-  const alt = mix(base, '#ffffff', 0.05);
+  const alt = mix(base, '#ffffff', 0.035);
   const cells = emptyGrid(W, H);
   const dead = s.over && !s.won;
   if (s.food) cells[s.food.y][s.food.x] = { c: (s.tick >> 2) & 1 ? 'red' : 'amber', g: '*' };
@@ -137,41 +138,97 @@ function flappyView(game, { style, cols, pulse }) {
 
 const PIECE_COLOR = { I: '#00e5ff', O: '#f5c518', T: '#b45cff', S: '#3ddc84', Z: '#ff4d5e', J: '#4c7dff', L: '#ff8c1a' };
 
-/** Blocks: 10×20 board (two columns per cell, half-block rows), ghost piece, next-piece preview and a stats panel. */
+/** Peça sólida de 2 colunas: a da esquerda mais clara (chanfro), a da direita na cor viva. */
+const solid = (style, c) => style.paint(' ', { bg: mix(c, '#ffffff', 0.24) }) + style.paint(' ', { bg: c });
+const indent = (lines, cols, width) => lines.map((l) => `${' '.repeat(Math.max(0, Math.floor((cols - 1 - width) / 2)))}${l}`);
+
+/**
+ * Blocks: tabuleiro 10×20 com células de 2 colunas × 1 linha (peças sólidas e vivas, "fantasma" em contorno) e,
+ * sem altura, meia-linha por célula; ao lado, um card arredondado (próxima, pontos, linhas, nível). Centralizado.
+ */
 function blocksView(game, { style, cols, rows, pulse, t = (k) => k }) {
   const s = game.s;
   const { BOARD_W: W, BOARD_H: H } = blocks;
+  const tall = style.on && rows >= H + 6; // chip + mensagem + moldura + barra
   const base = heatColor(game.started ? pulse.t : 0);
-  const alt = mix(base, '#ffffff', 0.05);
+  const alt = mix(base, '#ffffff', 0.035);
   const cells = emptyGrid(W, H);
+  const ghosts = new Set();
   s.board.forEach((r, y) => r.forEach((v, x) => {
     if (v) cells[y][x] = { c: PIECE_COLOR[blocks.PIECES[v - 1]], g: blocks.PIECES[v - 1] };
   }));
   if (!s.over && s.cur) {
     const color = PIECE_COLOR[s.cur.type];
     const gy = blocks.dropY(s);
-    for (const [x, y] of blocks.cellsOf({ ...s.cur, y: gy })) if (y >= 0 && !cells[y][x]) cells[y][x] = { c: mix(color, base, 0.7), g: ':' };
-    for (const [x, y] of blocks.cellsOf(s.cur)) if (y >= 0) cells[y][x] = { c: color, g: s.cur.type };
+    for (const [x, y] of blocks.cellsOf({ ...s.cur, y: gy })) {
+      if (y >= 0 && !cells[y][x]) { cells[y][x] = { c: tall ? color : mix(color, base, 0.7), g: ':' }; ghosts.add(`${x},${y}`); }
+    }
+    for (const [x, y] of blocks.cellsOf(s.cur)) if (y >= 0) { cells[y][x] = { c: color, g: s.cur.type }; ghosts.delete(`${x},${y}`); }
   }
-  const boardLines = cellLines({ cells, w: W, h: H, style, cw: 2, half: true, bgAt: (x, y) => ((x + y) & 1 ? alt : base), bgGlyph: '.' });
-  const boxed = style.on || rows >= 28 ? frame(boardLines, W * 2, style, pulse.accent) : boardLines;
-  const boardW = W * 2 + (style.on || rows >= 28 ? 2 : 0);
+  const boxedOn = style.on || rows >= 28;
+  let boardLines;
+  if (tall) {
+    boardLines = cells.map((row, y) => row.map((cell, x) => {
+      if (!cell) return style.paint(' ·', { fg: mix(base, '#ffffff', 0.16), bg: (x + y) & 1 ? alt : base });
+      if (ghosts.has(`${x},${y}`)) return style.paint('[]', { fg: cell.c, bg: (x + y) & 1 ? alt : base, bold: true });
+      return solid(style, cell.c);
+    }).join(''));
+  } else {
+    boardLines = cellLines({ cells, w: W, h: H, style, cw: 2, half: true, bgAt: (x, y) => ((x + y) & 1 ? alt : base), bgGlyph: '.' });
+  }
+  const boxed = boxedOn ? frame(boardLines, W * 2, style, pulse.accent) : boardLines;
+  const boardW = W * 2 + (boxedOn ? 2 : 0);
 
   const next = s.queue[0] || null;
   const prev = emptyGrid(4, 2);
   if (next) for (const [x, y] of blocks.SHAPES[next][0]) if (y < 2) prev[y][x] = { c: PIECE_COLOR[next], g: next };
-  const nextLines = cellLines({ cells: prev, w: 4, h: 2, style, cw: 2, half: false, bgAt: () => base, bgGlyph: ' ' });
-  const label = (str) => style.paint(str, { fg: 'mute', bold: true });
-  const val = (str) => style.paint(str, { fg: 'ink', bold: true });
-  const panel = [
-    label(t('play.blocks.next')), ...nextLines, '',
-    label(t('play.blocks.score')), val(String(s.score)), '',
-    `${label(t('play.blocks.lines'))} ${val(String(s.lines))}`,
-    `${label(t('play.blocks.level'))} ${val(String(s.level))}`,
+  const panelBg = style.on ? 'panel' : undefined;
+  const label = (str) => style.paint(str, { fg: 'mute', bold: true, bg: panelBg });
+  const val = (str) => style.paint(str, { fg: 'ink', bold: true, bg: panelBg });
+  const PW = 14; // largura interna do card lateral
+  const blank = [style.paint(' '.repeat(PW), { bg: panelBg })];
+  const row = (txt, plain) => [txt + style.paint(' '.repeat(Math.max(0, PW - displayWidth(plain))), { bg: panelBg })];
+  const previewRows = prev.map((r) => {
+    const body = r.map((c) => (c ? (tall ? solid(style, c.c) : style.paint(c.g.repeat(2), { fg: c.c, bg: panelBg })) : style.paint('  ', { bg: panelBg }))).join('');
+    return [style.paint('  ', { bg: panelBg }) + body + style.paint('    ', { bg: panelBg })];
+  });
+  const level = Math.min(1, (s.lines % 10) / 10);
+  const filled = Math.round(level * 8);
+  const meter = style.paint('▰'.repeat(filled), { fg: pulse.accent, bg: panelBg }) + style.paint('▱'.repeat(8 - filled), { fg: 'line', bg: panelBg });
+  const body = [
+    row(label(` ${t('play.blocks.next')}`), ` ${t('play.blocks.next')}`),
+    ...previewRows,
+    blank,
+    row(label(` ${t('play.blocks.score')}`), ` ${t('play.blocks.score')}`),
+    row(val(` ${s.score}`), ` ${s.score}`),
+    row(label(` ${t('play.blocks.lines')}`), ` ${t('play.blocks.lines')}`),
+    row(val(` ${s.lines}`), ` ${s.lines}`),
+    row(label(` ${t('play.blocks.level')}`), ` ${t('play.blocks.level')}`),
+    row(`${val(` ${s.level}  `)}${meter}`, ` ${s.level}  ${' '.repeat(8)}`),
   ];
-  if (cols - 1 < boardW + 2 + 13) return boxed;
-  const top = boxed.length > boardLines.length ? 1 : 0;
-  return boxed.map((l, i) => (panel[i - top] !== undefined && i >= top ? `${l}  ${panel[i - top]}` : l));
+  const edge = (x) => style.paint(x, { fg: 'line' });
+  const top = boxedOn ? 1 : 0;
+  // O painel nunca passa da altura do tabuleiro: perde as últimas linhas (nível, linhas) e, se nem a
+  // próxima peça couber, sai inteiro — moldura cortada parece tela quebrada.
+  const fits = body.slice(0, Math.max(0, boxed.length - top - 2));
+  // Rótulo sem o valor embaixo (ou linha em branco solta) não fica no fim do painel cortado.
+  const tail = new Set([body[previewRows.length + 1], body[previewRows.length + 2], body[previewRows.length + 4], body[previewRows.length + 6]]);
+  while (fits.length < body.length && fits.length > 1 + previewRows.length && tail.has(fits[fits.length - 1])) fits.pop();
+  const panel = fits.length >= 1 + previewRows.length ? [
+    edge(`╭${'─'.repeat(PW + 2)}╮`),
+    ...fits.map(([txt]) => `${edge('│')}${style.paint(' ', { bg: panelBg })}${txt}${style.paint(' ', { bg: panelBg })}${edge('│')}`),
+    edge(`╰${'─'.repeat(PW + 2)}╯`),
+  ] : null;
+  const sideW = 2 + PW + 2;
+  if (!panel || cols - 1 < boardW + 2 + sideW) {
+    const lines = indent(boxed, cols, boardW);
+    lines.width = boardW;
+    return lines;
+  }
+  const total = boardW + 2 + sideW;
+  const lines = indent(boxed.map((l, i) => (i >= top && panel[i - top] !== undefined ? `${l}  ${panel[i - top]}` : l)), cols, total);
+  lines.width = total;
+  return lines;
 }
 
 // ── slide ───────────────────────────────────────────────────────────────────
