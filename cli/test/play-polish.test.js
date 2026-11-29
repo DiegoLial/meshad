@@ -323,7 +323,7 @@ test('every game fits 80x24 exactly (24 rows, nothing wider than 79) in every co
 });
 
 test('narrow tmux splits: games at their minimum size never wrap and never show the too-small message', () => {
-  const MIN = { runner: [30, 14], termo: [26, 16], snake: [28, 14], flappy: [30, 14], blocks: [28, 18], slide: [36, 13], chess: [30, 16] };
+  const MIN = { runner: [30, 14], termo: [26, 16], snake: [28, 14], flappy: [30, 14], blocks: [28, 18], slide: [36, 13], chess: [30, 16], farois: [34, 20], equilibrio: [34, 22], trilha: [34, 20] };
   for (const game of GAMES) {
     const [cols, rows] = MIN[game];
     for (const style of [plain, term.makeStyle('truecolor')]) {

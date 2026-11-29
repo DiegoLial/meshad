@@ -24,23 +24,28 @@ const views = require('./views');
 const arcadeViews = require('./views-arcade');
 const arcade = require('./arcade');
 const chess = require('./chess');
+const puzzles = require('./puzzle-games');
+const puzzleViews = require('./views-puzzle');
 const cards = require('./cards');
+const adcard = require('./adcard');
 const i18n = require('../i18n');
 const { sanitizeAnsiLine } = require('../render');
 const { displayWidth } = require('../creative');
 
-const GAMES = ['runner', 'termo', ...arcade.ARCADE];
+const GAMES = ['runner', 'termo', ...arcade.ARCADE, ...puzzles.PUZZLE_IDS];
 const GAME_CHIP = {
   runner: '▲ RUNNER', termo: '▦ TERMO', snake: '■ SNAKE', flappy: '≈ FLAPPY', blocks: '▤ BLOCKS', slide: '◫ SLIDE', chess: '♞ MATE',
+  farois: '◉ FARÓIS', equilibrio: '◐ EQUILÍBRIO', trilha: '≋ TRILHA',
 };
 // Smallest pane each game stays fair and readable in [cols, rows]; below it the session shows a friendly message instead of a broken board.
 const MIN_SIZE = {
   runner: [30, 14], termo: [26, 16], snake: [28, 14], flappy: [30, 14], blocks: [28, 18], slide: [36, 13], chess: [30, 16],
+  farois: [34, 20], equilibrio: [34, 22], trilha: [34, 20],
 };
 /** Per-game chip colour when no verified skin supplies one (cosmetic). */
-const GAME_ACCENT = { runner: 'lime', termo: 'gold', snake: 'green', flappy: 'sky', blocks: 'magenta', slide: 'amber', chess: 'violet' };
+const GAME_ACCENT = { runner: 'lime', termo: 'gold', snake: 'green', flappy: 'sky', blocks: 'magenta', slide: 'amber', chess: 'violet', farois: 'amber', equilibrio: 'sky', trilha: 'lime' };
 const POP_MS = 900; // how long a "+N" score flash stays on the message line (cosmetic only)
-const MENU_KEYS = Object.fromEntries(GAMES.map((g, i) => [String(i + 1), g]));
+const MENU_KEYS = Object.fromEntries(GAMES.map((g, i) => [String((i + 1) % 10), g])); // 1–9, depois 0 para o décimo
 
 class PlaySession {
   /**
@@ -53,14 +58,18 @@ class PlaySession {
    * @param {string} [o.skinCard]    one-line sponsor row drawn inside the freeze card (skin.skinVariants().card)
    * @param {string} [o.skinAccent]    palette colour derived from the verified ad's signed `render.color`, or null
    * @param {() => number} [o.now]
+   * @param {object} [o.adCard]     card model from adcard.modelFromAd (verified signed ad); drawn BELOW the game, gone while the answer is ready
+   * @param {object[]} [o.demoAds]  demo card models (adcard.loadDemoModels: MESHAD_DEMO_ADS only)
    * @param {object} [o.style]         term.makeStyle(...); default = detected from this process (NO_COLOR, TTY, TERM)
    */
-  constructor({ game = null, dir, skinLines = [], skinOptions = null, skinCard = '', skinAccent = null, now = Date.now, style = term.autoStyle() }) {
+  constructor({ game = null, dir, skinLines = [], skinOptions = null, skinCard = '', skinAccent = null, adCard = null, demoAds = adcard.loadDemoModels(), now = Date.now, style = term.autoStyle() }) {
     this.dir = dir;
     this.skinLines = skinLines;
     this.skinOptions = skinOptions && skinOptions.length ? skinOptions : skinLines.length ? [skinLines] : [];
     this.skinCard = skinCard;
     this.skinAccent = skinAccent;
+    this.adCard = adCard; // modelo do card patrocinado (anúncio assinado e verificado); embaixo do jogo
+    this.demoAds = adCard ? [] : demoAds; // só com MESHAD_DEMO_ADS; nunca junto de um anúncio real
     this.now = now;
     this.style = style;
     this.stats = streaks.load(dir); // local-only streaks / bests (play/streak.js)
@@ -105,6 +114,8 @@ class PlaySession {
     this.result = null;
     if (arcade.ARCADE.includes(game)) {
       this.g = arcade.create(game, this.date);
+    } else if (puzzles.PUZZLE_IDS.includes(game)) {
+      this.g = puzzles.create(game, this.date);
     } else if (game === 'runner') {
       this.run = runner.create(seedFor(this.date, 'runner'));
       this.started = false;
@@ -150,7 +161,7 @@ class PlaySession {
   /** One fixed engine tick (`tickMs`). No-op unless a real-time game is live. */
   tick() {
     if (this.g) {
-      if (this.g.realtime && this.gate !== 'frozen' && !this.finished) { this.g.tick(); this.checkFinish(); this.updateFx(); }
+      if (this.g.realtime && this.gate !== 'frozen' && (!this.finished || this.g.puzzle)) { this.g.tick(); this.checkFinish(); this.updateFx(); }
       return;
     }
     if (this.game !== 'runner' || !this.started || this.paused || !this.run.alive || this.gate === 'frozen') return;
@@ -267,6 +278,7 @@ class PlaySession {
 
   /** Coloured end-of-game card (plain emoji/ASCII at NO_COLOR). [] while a game is still going. */
   shareCardLines() {
+    if (this.g && this.g.puzzle) return []; // o puzzle mostra o próprio painel final
     const over = this.g ? this.finished : this.game === 'runner' ? this.started && !this.run.alive : this.game === 'termo' && this.tm.over;
     if (!over) return [];
     const state = this.g ? this.g.s : this.game === 'runner' ? this.run : this.tm;
@@ -290,29 +302,61 @@ class PlaySession {
    * On the freeze card the sponsor line moves INSIDE the card instead (no banner above it).
    */
   render(cols = 80, rows = 24) {
-    const options = this.skinOptions.length ? this.skinOptions : [[]];
-    let out;
-    for (let i = 0; i < options.length; i++) {
-      const last = i === options.length - 1;
-      out = this.compose(cols, rows, options[i]);
-      if (last || out.length <= rows - 1) break;
-    }
     const { style } = this;
     const { t } = i18n;
+    // O card fica com a variante mais alta em que o jogo, medido de verdade, cabe inteiro e o selo aparece.
+    // Nenhuma cabe: sem card, e o banner de cima (que nunca perde o selo) volta.
+    const model = this.cardModel();
+    let plan = null, card = [], gameRows = rows, out;
+    if (model) {
+      for (const height of adcard.HEIGHTS) {
+        this.cardActive = true;
+        this.viewWidth = 0; // o view do jogo informa a largura que ocupou: o card a acompanha
+        const tryRows = rows - height - 1;
+        const tryOut = this.compose(cols, tryRows, []);
+        if (tryOut.length > tryRows - 1) continue;
+        const lines = adcard.renderCard({ style, cols, model, height, width: this.viewWidth });
+        if (lines.length !== height) continue;
+        plan = { model, height }; card = lines; gameRows = tryRows; out = tryOut;
+        break;
+      }
+    }
+    this.cardActive = !!plan;
+    if (!plan) {
+      this.viewWidth = 0;
+      const options = this.skinOptions.length ? this.skinOptions : [[]];
+      for (let i = 0; i < options.length; i++) {
+        const last = i === options.length - 1;
+        out = this.compose(cols, gameRows, options[i]);
+        if (last || out.length <= gameRows - 1) break;
+      }
+    }
     if (this.game === null) return out;
     const small = this.tooSmall(cols, rows);
     if (small) return small;
-    const body = out.slice(0, Math.max(1, rows - 1));
+    const body = out.slice(0, Math.max(1, gameRows - 1));
+    const ajudaPuzzle = plan && this.g && this.g.puzzle && !this.g.over ? body.pop() : null;
+    if (plan) body.push('', ...card);
+    if (ajudaPuzzle) body.push(ajudaPuzzle);
     while (body.length < rows - 1) body.push('');
     body.push(term.statusBar({
       style, cols, game: GAME_CHIP[this.game], score: this.barScore(), best: this.bestNow(),
       streak: streaks.liveStreak(this.stats[this.game], this.date),
       state: this.override && this.mode === 'idle' ? 'free' : this.mode,
       stateLabel: t(`play.bar.${this.override && this.mode === 'idle' ? 'free' : this.mode}`),
-      labels: { score: t(this.game === 'termo' ? 'play.bar.guesses' : 'play.bar.score'), best: t('play.bar.best') },
+      labels: { score: t(this.game === 'termo' ? 'play.bar.guesses' : this.g && this.g.puzzle ? 'play.bar.time' : 'play.bar.score'), best: t('play.bar.best') },
       waitMs: this.waitMs,
     }));
     return body.map((l) => sanitizeAnsiLine(l, cols - 1).text); // never wider than the pane (a wrapped row would smear the diff)
+  }
+
+  /**
+   * O card patrocinado de agora: o anúncio verificado ou, só com MESHAD_DEMO_ADS, o rodízio de demo.
+   * Some na hora em que o agente responde (modo 'idle'), mesmo com Espaço (jogo livre).
+   */
+  cardModel() {
+    if (this.game === null || this.mode === 'idle') return null;
+    return this.adCard || adcard.pickDemo(this.demoAds, this.now());
   }
 
   /** Everything above the status bar, with `skin` as the banner. Not yet clipped to `rows - 1`. */
@@ -344,7 +388,7 @@ class PlaySession {
       out.push(...(this.g ? this.renderArcade(cols, gameRows, heat) : this.game === 'runner' ? this.renderRunner(cols, heat) : this.renderTermo(gameRows)));
       const card = this.shareCardLines();
       if (card.length) out.push('', ...card);
-      const hintKey = this.isPaused() ? 'play.paused.hint' : this.practice ? 'play.practice' : this.firstMatch ? `play.first.${this.game}` : null;
+      const hintKey = this.cardActive && this.g && this.g.puzzle ? null : this.isPaused() ? 'play.paused.hint' : this.practice ? 'play.practice' : this.firstMatch ? `play.first.${this.game}` : null;
       const hint = hintKey ? style.paint(t(hintKey), { fg: this.isPaused() ? 'amber' : 'mute' }) : '';
       const room = rows - 1 - out.length;
       if (hint && room >= 2) out.push('', hint); // tall boards (blocks) give up the blank line before the hint
@@ -392,6 +436,7 @@ class PlaySession {
     const { t } = i18n;
     if (!g) return this.game === 'runner' && this.paused ? style.paint(t('play.paused.hint'), { fg: 'amber', bold: true }) : '';
     if (g.id === 'chess') return this.chessMessage();
+    if (g.puzzle) return ''; // o view do puzzle tem o próprio aviso (cronômetro, dica, desfazer)
     if (!g.started) return style.paint(t(g.id === 'snake' ? 'play.snake.start' : 'play.start'), { fg: 'amber', bold: true });
     if (g.paused) return style.paint(t('play.paused'), { fg: 'amber', bold: true });
     if (g.over) return style.paint(t('play.over', { score: g.score }), { fg: 'amber', bold: true });
@@ -421,8 +466,10 @@ class PlaySession {
 
   renderArcade(cols, rows, heat) {
     const o = { style: this.style, cols, rows, pulse: this.mode === 'waiting' ? heat : term.pulseFor(0), t: i18n.t };
-    const view = { snake: arcadeViews.snakeView, flappy: arcadeViews.flappyView, blocks: arcadeViews.blocksView, slide: arcadeViews.slideView, chess: arcadeViews.chessView }[this.g.id];
-    return view(this.g, o);
+    const view = { snake: arcadeViews.snakeView, flappy: arcadeViews.flappyView, blocks: arcadeViews.blocksView, slide: arcadeViews.slideView, chess: arcadeViews.chessView, farois: puzzleViews.faroisView, equilibrio: puzzleViews.equilibrioView, trilha: puzzleViews.trilhaView }[this.g.id];
+    const lines = view(this.g, o);
+    this.viewWidth = lines.width || 0;
+    return lines;
   }
 
   statusLine() {

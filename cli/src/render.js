@@ -37,8 +37,25 @@ const MIN_COLS_ART = 60;
 // terminals to the flattened one-liner.)
 const MIN_ROWS_ART = 12;
 
+/** Own keys only: `color` is ad content, and "constructor" is not a colour. */
 function colorCode(color) {
-  return COLOR_CODES[color] || COLOR_CODES.dim;
+  return typeof color === 'string' && Object.hasOwn(COLOR_CODES, color) ? COLOR_CODES[color] : COLOR_CODES.dim;
+}
+
+/**
+ * Size bounds, applied BEFORE anything is measured. Width is measured grapheme
+ * by grapheme, synchronously, on the host's event loop: a multi-megabyte line
+ * would stall the agent for seconds only to be cut to one terminal row.
+ * A field is one ad value (a line, the cta, the emoji); a line is a composed
+ * row — two fields plus our own chrome — so bounding a row never clips the
+ * disclosure off its end.
+ */
+const MAX_FIELD_CHARS = 512;
+const MAX_LINE_CHARS = 2 * MAX_FIELD_CHARS + 64;
+const MAX_ART_ITEMS = 64; // frames, lines per frame, spans per line (the contract allows 12 / 5 / 24)
+
+function clipField(value) {
+  return String(value).slice(0, MAX_FIELD_CHARS);
 }
 
 /** Colour depth of this terminal: 'none' (NO_COLOR) | 'truecolor' | '256' | '16'. */
@@ -59,7 +76,7 @@ function brandDepth(env) {
  */
 function openFor(render, env = process.env) {
   const brand = parseRenderColors(render && render.colors);
-  if (!brand) return `\x1b[${colorCode(render && render.color)}m`;
+  if (!brand) return brandDepth(env || {}) === 'none' ? '' : `\x1b[${colorCode(render && render.color)}m`;
   const depth = brandDepth(env || {});
   if (depth === 'none') return '';
   if (depth === 'truecolor') {
@@ -79,6 +96,10 @@ function openFor(render, env = process.env) {
  * is ever copied through.
  */
 function artLineRenderer(render, env = process.env) {
+  // NO_COLOR: os trechos perdem cor e fundo; negrito e sublinhado ficam (no-color.org só proíbe cor).
+  if (brandDepth(env || {}) === 'none') {
+    return (line, maxWidth) => renderLine(Array.isArray(line) ? line.map((sp) => (sp && typeof sp === 'object' ? { ...sp, fg: undefined, bg: undefined } : sp)) : line, maxWidth);
+  }
   if (!parseRenderColors(render && render.colors)) return renderLine;
   const open = openFor(render, env);
   const brandParams = open ? open.slice(2, -1) : '';
@@ -106,9 +127,19 @@ function artLineRenderer(render, env = process.env) {
 /** Strip control/newline characters and clamp width — never trust ad content blindly. */
 function sanitizeLine(s, maxWidth) {
   return truncateToWidth(
-    String(s ?? '').replace(/[\r\n\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ' '),
+    String(s ?? '').slice(0, MAX_LINE_CHARS).replace(/[\r\n\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ' '),
     Math.max(0, maxWidth),
   );
+}
+
+/** Art far beyond the creative contract is not a creative; it is dropped unmeasured. */
+function oversizedArt(r) {
+  const many = (a) => Array.isArray(a) && a.length > MAX_ART_ITEMS;
+  const lineTooBig = (line) => many(line) || (Array.isArray(line)
+    && line.reduce((n, sp) => n + (sp && typeof sp.t === 'string' ? sp.t.length : 0), 0) > MAX_LINE_CHARS);
+  const artTooBig = (art) => many(art) || (Array.isArray(art) && art.some(lineTooBig));
+  return artTooBig(r.art_lines) || many(r.frames)
+    || (Array.isArray(r.frames) && r.frames.some((f) => f && artTooBig(f.art_lines)));
 }
 
 class LineRenderer {
@@ -133,8 +164,11 @@ class LineRenderer {
       const lines = Array.isArray(payload) ? payload : [payload];
       const cols = this.stream.columns || 80;
       const rows = this.stream.rows || 24;
-      const height = Math.min(lines.length, rows - 1, MAX_ROWS_ART + 2); // +2: panel borders
-      if (height <= 0) return false;
+      // All rows or none. The disclosure is the LAST row, so a payload clipped
+      // to a short terminal is an undisclosed ad — and one the caller would
+      // count as shown.
+      const height = lines.length;
+      if (height <= 0 || height > Math.min(rows - 1, MAX_ROWS_ART + 2)) return false; // +2: panel borders
 
       // Anti-flicker, two layers: (1) overwrite-with-padding instead of
       // erase-then-repaint — a cleared line must never be visible between
@@ -231,6 +265,16 @@ function sanitizeAnsiLine(line, maxWidth) {
 }
 
 /**
+ * The disclosure row: "<cta> · sponsored · (meshad pause)". Sanitized HERE, so
+ * every width computed from it is the width that reaches the screen. It is
+ * never clipped: where it does not fit whole, the ad is not drawn — clamped
+ * from the right, a long CTA is all that would be left of it.
+ */
+function disclosure(r) {
+  return sanitizeLine(`${clipField(r.cta || '')} · sponsored · (meshad pause)`, Infinity);
+}
+
+/**
  * Compose "content  <cta · sponsored · hint>" into one line, reserving the
  * suffix's width FIRST and spending what is left on the content.
  *
@@ -268,26 +312,47 @@ function composeWithSuffix(content, suffix, maxWidth) {
 function firstArt(render) {
   if (Array.isArray(render.art_lines) && render.art_lines.length) return render.art_lines;
   const frames = render.frames;
-  if (Array.isArray(frames) && frames.length && Array.isArray(frames[0].art_lines)) return frames[0].art_lines;
+  if (Array.isArray(frames) && frames.length && frames[0] && Array.isArray(frames[0].art_lines)) return frames[0].art_lines;
   return [];
 }
 
 function formatAd(ad, cols = 80, rows = 24, env = process.env) {
   const r = (ad && ad.render) || {};
   const code = openFor(r, env);
-  const emojiPrefix = r.emoji ? `${r.emoji} ` : '';
-  const suffix = `${r.cta || ''} · sponsored · (meshad pause)`;
+  const emojiPrefix = r.emoji ? `${clipField(r.emoji)} ` : '';
+  const suffix = disclosure(r);
   const maxWidth = Math.max(20, cols - 1);
-  const contentLines = (Array.isArray(r.lines) && r.lines.length ? r.lines : [r.text || '']).slice(0, 3);
+  const contentLines = (Array.isArray(r.lines) && r.lines.length ? r.lines : [r.text || '']).slice(0, 3).map(clipField);
   const wrap = (s) => `${code}${s}`;
 
   const format = ad && ad.format;
 
+  // O pack local do exemplo reserva o rótulo demo junto da divulgação.
+  if (ad && ad.campaign_id === 'cmp_demo' && format === 'text_line') {
+    const suffixDemo = `${r.cta || ''} · sponsored`;
+    const content = `${emojiPrefix}${contentLines[0] || ''}`;
+    const separator = content.indexOf(' · ');
+    if (separator < 0) return [];
+    const prefix = content.slice(0, separator + 3);
+    const room = maxWidth - displayWidth(prefix) - displayWidth(` · ${suffixDemo}`);
+    if (room < 1) return [];
+    const headline = content.slice(separator + 3);
+    const clipped = displayWidth(headline) > room
+      ? `${sanitizeLine(headline, room - 1).replace(/[\s.,;:—-]+$/, '')}…`
+      : headline;
+    return [wrap(`${prefix}${clipped} · ${suffixDemo}`)];
+  }
+
   if (format === 'ascii_panel') {
+    // A frame that is not even an object is a broken creative, not one to
+    // degrade gracefully: drop the ad.
+    if (Array.isArray(r.frames) && r.frames.some((f) => !f || typeof f !== 'object')) return [];
+    if (oversizedArt(r)) return [];
     const paint = artLineRenderer(r, env);
     const art0 = firstArt(r);
     // Degrade to a single text line on a terminal too small for the art to read.
     if (cols >= MIN_COLS_ART && rows >= MIN_ROWS_ART && art0.length) {
+      if (displayWidth(suffix) > maxWidth - 4) return []; // cannot disclose => do not advertise
       const artInner = Math.min(
         maxWidth - 4,
         Math.max(20, ...art0.slice(0, MAX_ART_LINES).map((line) =>
@@ -315,6 +380,7 @@ function formatAd(ad, cols = 80, rows = 24, env = process.env) {
   }
 
   if (format === 'rich_panel' && cols >= 40) {
+    if (displayWidth(suffix) > maxWidth - 4) return []; // cannot disclose => do not advertise
     // Budget: top border + content + suffix + bottom border must fit the cap.
     const bodyBudget = MAX_ROWS_TEXT - 3; // 2 borders + suffix row
     const rawRows = [
@@ -333,6 +399,7 @@ function formatAd(ad, cols = 80, rows = 24, env = process.env) {
   }
 
   if (format === 'text_block' || format === 'rich_panel' /* too narrow: degrade */) {
+    if (displayWidth(suffix) > maxWidth) return []; // cannot disclose => do not advertise
     const blockRows = [...contentLines.map((l, i) => `${i === 0 ? emojiPrefix : ''}${l}`), suffix].map((l) =>
       sanitizeLine(l, maxWidth),
     );
@@ -381,7 +448,7 @@ function revealFrames(ad, cols = 80, rows = 24, steps = REVEAL_STEPS, env = proc
   // inside grows. Same width formula as formatAd, so the reveal's final frame
   // can be the static render itself, byte for byte.
   const code = openFor(r, env);
-  const suffixPlain = `${r.cta || ''} · sponsored · (meshad pause)`;
+  const suffixPlain = disclosure(r);
   const innerWidth = Math.min(maxWidth - 4, Math.max(20, widest, displayWidth(suffixPlain)));
   const suffixRow = `${code}${sanitizeLine(suffixPlain, innerWidth)}`;
   const target = Math.min(widest, innerWidth);
@@ -465,7 +532,7 @@ function buildTimeline(ad, cols = 80, rows = 24, env = process.env) {
   // The panel width is fixed across every step of every frame — a border that
   // resizes mid-typewriter reads as glitching, not animating.
   const code = openFor(r, env);
-  const suffixPlain = `${r.cta || ''} · sponsored · (meshad pause)`;
+  const suffixPlain = disclosure(r);
   const innerWidth = Math.min(
     maxWidth - 4,
     Math.max(20, ...frames.map((f) => widthOf(f.art_lines.slice(0, MAX_ART_LINES))), displayWidth(suffixPlain)),
@@ -563,8 +630,24 @@ class Animator {
   }
 }
 
+/**
+ * Ad content is server-supplied and these run inside the host's timers: a
+ * malformed creative costs the ad, never the host. Whatever a formatter throws
+ * becomes "nothing to draw".
+ */
+const failClosed = (fn, nothing) => (...args) => {
+  try {
+    return fn(...args);
+  } catch {
+    return nothing();
+  }
+};
+
 module.exports = {
-  LineRenderer, formatAd, revealFrames, buildTimeline, Animator, colorCode, openFor, COLOR_CODES, FG_CODES,
+  LineRenderer, Animator, colorCode, openFor, COLOR_CODES, FG_CODES,
+  formatAd: failClosed(formatAd, () => []),
+  revealFrames: failClosed(revealFrames, () => [[]]),
+  buildTimeline: failClosed(buildTimeline, () => ({ steps: [], loop: false })),
   REVEAL_STEPS, REVEAL_FRAME_MS, sanitizeLine, sanitizeAnsiLine,
   MAX_ROWS_TEXT, MAX_ROWS_ART, MIN_COLS_ART, MIN_ROWS_ART,
 };

@@ -177,13 +177,16 @@ module.exports = async function demo(_cmd, argv) {
     for (const action of fsm.tick(Date.now())) {
       if (action.type === 'display') {
         // one unit per wait. Offline picks in memory — nextAd() persists a rotation cursor to disk.
-        shownAd = offline ? ads[Math.floor(Math.random() * ads.length)] : adcache.nextAd(ads) || ads[0];
-        const lines = formatAd(shownAd, process.stdout.columns || 80);
+        const ad = offline ? ads[Math.floor(Math.random() * ads.length)] : adcache.nextAd(ads) || ads[0];
+        const lines = formatAd(ad, process.stdout.columns || 80);
+        let drawn = lines.length > 0;
         if (isTTY) {
-          animator.play(buildTimeline(shownAd, process.stdout.columns || 80, process.stdout.rows || 24));
+          drawn = animator.play(buildTimeline(ad, process.stdout.columns || 80, process.stdout.rows || 24));
         } else {
           for (const l of lines) console.log(`  ${l}`); // demo without a TTY: plain lines (see README)
         }
+        if (drawn) shownAd = ad;
+        else fsm.abortDisplay(); // nothing reached the screen: no impression can follow
       }
     }
   }, 100);

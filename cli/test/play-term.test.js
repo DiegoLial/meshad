@@ -137,7 +137,7 @@ test('streak file: 0600, consecutive days extend, a gap resets, bests persist, j
 
   fs.writeFileSync(path.join(dir, streak.FILE), JSON.stringify({ runner: { best: -5, streak: 'x', last_date: 'nope' }, termo: 7 }));
   assert.deepEqual(streak.load(dir), Object.fromEntries(streak.GAME_KEYS.map((g) => [g, streak.emptyEntry()])), 'every game always has an entry; junk reads as zeros');
-  assert.deepEqual(streak.GAME_KEYS, ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess']);
+  assert.deepEqual(streak.GAME_KEYS, ['runner', 'termo', 'snake', 'flappy', 'blocks', 'slide', 'chess', 'farois', 'equilibrio', 'trilha']);
   assert.deepEqual(streak.record(dir, 'bogus', '2026-11-24', {}), streak.emptyEntry(), 'unknown game is ignored');
 });
 
@@ -336,4 +336,14 @@ test('skin accent comes from the ad\'s signed render.color only (closed names �
   assert.equal(skinAccent(null), null);
   const s = new PlaySession({ game: 'termo', dir: tmp(), skinAccent: 'amber', style: term.makeStyle('truecolor') });
   assert.match(s.render(80, 24)[0], /48;2;255;176;0m ▦ TERMO/);
+});
+
+test('MESHAD_COLOR força a profundidade (gravações): vence NO_COLOR/TERM=dumb; valor inválido é ignorado', () => {
+  const { detectDepth } = require('../src/play/term');
+  assert.equal(detectDepth({ MESHAD_COLOR: 'truecolor', NO_COLOR: '1', TERM: 'dumb' }, false), 'truecolor');
+  assert.equal(detectDepth({ MESHAD_COLOR: '256' }, true), '256');
+  assert.equal(detectDepth({ MESHAD_COLOR: '16', COLORTERM: 'truecolor' }, true), '16');
+  assert.equal(detectDepth({ MESHAD_COLOR: 'none', COLORTERM: 'truecolor' }, true), 'none');
+  assert.equal(detectDepth({ MESHAD_COLOR: 'rgb', NO_COLOR: '1' }, true), 'none');
+  assert.equal(detectDepth({ COLORTERM: 'truecolor' }, true), 'truecolor');
 });

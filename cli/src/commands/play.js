@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * meshad play [runner|termo|snake|flappy|blocks|slide|chess] — a tiny terminal game for the time your agent
+ * meshad play [runner|termo|snake|flappy|blocks|slide|chess|farois|equilibrio|trilha] — a tiny terminal game for the time your agent
  * spends thinking. Separate process, its own TTY (alternate screen): it never
  * reads or forwards the agent's stdin. Talks to `meshad run --play` only
  * through the state file in the config dir (see play/bridge.js).
@@ -19,14 +19,15 @@ const { c, parseFlags } = require('../util');
 const { PlaySession, GAMES } = require('../play/session');
 const { runTty } = require('../play/ui');
 const { findSkinAd, skinVariants, skinAccent } = require('../play/skin');
+const adcard = require('../play/adcard');
 const streaks = require('../play/streak');
 const bridge = require('../play/bridge');
 const { selectPrompt, textPrompt } = require('../menu');
 
 const HANDLE_RE = /^[A-Za-z0-9_-]{3,16}$/; // same rule as ../leaderboard, kept here so it stays unloaded until opt-in
 
-const HELP = `
-  meshad play [runner|termo|snake|flappy|blocks|slide|chess] — a small game for while your agent thinks
+const help = () => `
+  meshad play [runner|termo|snake|flappy|blocks|slide|chess|farois|equilibrio|trilha] — a small game for while your agent thinks
 
   Games:
     runner   Wait Runner: dino-style, one key (Space) to jump, short sessions
@@ -36,6 +37,11 @@ const HELP = `
     blocks   Meshad Blocks: stack falling pieces, clear lines (next piece + ghost)
     slide    Slide 2048: merge equal tiles on a 4x4 board
     chess    Daily Mate: today's mate-in-N puzzle, 3 lives (type moves like e2e4 or Nf3)
+    farois   ${i18n.t('play.help.farois')}
+    equilibrio  ${i18n.t('play.help.equilibrio')}
+    trilha   ${i18n.t('play.help.trilha')}
+
+  Colour: truecolor, 256 and 16 colours are detected; NO_COLOR gives plain text; MESHAD_COLOR=truecolor|256|16|none forces a depth.
 
   Same day, same seed: everyone gets the same word, obstacles, pieces and puzzle.
   When a game ends you get a share string to copy (text only, no links).
@@ -69,13 +75,14 @@ const HELP = `
              (WASD / hjkl work too)
     slide    arrows / WASD / hjkl slide the tiles (Esc banks your score)
     chess    type a move (e2e4, e7e8q, Nf3, O-O) · Enter · Backspace
+    farois / equilibrio / trilha  ${i18n.t('play.help.keys.puzzles')}
     While the game is frozen (your agent is answering): Space = keep playing
 `;
 
 module.exports = async function play(_cmd, argv) {
   const { flags, rest } = parseFlags(argv, { help: 'bool', ad: 'string', 'join-leaderboard': 'string', 'leave-leaderboard': 'bool', 'no-submit': 'bool' });
   if (flags.help) {
-    console.log(HELP);
+    console.log(help());
     return 0;
   }
   if (flags['join-leaderboard'] !== undefined || flags['leave-leaderboard']) return leaderboardCommand(flags);
@@ -106,7 +113,7 @@ async function playGame(game, { dir, flags }) {
     ? skinVariants({ dir, adId: flags.ad, game, cols: process.stdout.columns || 80, rows: process.stdout.rows || 24 })
     : { options: [], card: '' };
   const skinAd = game && flags.ad ? findSkinAd({ dir, adId: flags.ad, game }) : null;
-  const session = new PlaySession({ game, dir, skinLines: skin.options[0] || [], skinOptions: skin.options, skinCard: skin.card, skinAccent: skinAccent(skinAd) });
+  const session = new PlaySession({ game, dir, skinLines: skin.options[0] || [], skinOptions: skin.options, skinCard: skin.card, skinAccent: skinAccent(skinAd), adCard: skinAd ? adcard.modelFromAd(skinAd) : null, demoAds: flags.ad ? [] : undefined }); // painel de anúncio pago nunca mostra demo
   // Tell `meshad run` when this pane is really drawing (local file, see play/bridge.js).
   const renderSignal = {
     beat: () => bridge.writeRender(dir, Date.now(), process.env.TMUX_PANE || null),

@@ -117,3 +117,52 @@ module.exports = {
   isAnonId,
   isTerminalType,
 };
+
+// Taxonomia própria, com identificadores estáveis; categorias sensíveis não são tópicos de perfil.
+const TAXONOMY_V1 = Object.freeze([
+  ['iab1_tech', 'Tecnologia e computadores', 'Technology and computers', 'permitida'],
+  ['iab1_devtools', 'Ferramentas de desenvolvimento', 'Developer tools', 'permitida'],
+  ['iab1_ai', 'IA e software', 'AI and software', 'permitida'],
+  ['iab1_food', 'Alimentação e delivery', 'Food and delivery', 'permitida'],
+  ['iab1_auto', 'Automóveis e mobilidade', 'Automotive and mobility', 'permitida'],
+  ['iab1_home', 'Casa e decoração', 'Home and decor', 'permitida'],
+  ['iab1_shopping', 'Produtos de consumo e compras', 'Consumer goods and shopping', 'permitida'],
+  ['iab1_sports', 'Esporte e lazer', 'Sports and leisure', 'permitida'],
+  ['iab1_travel', 'Viagens', 'Travel', 'permitida'],
+  ['iab1_education', 'Educação', 'Education', 'permitida'],
+  ['iab1_culture', 'Cultura e entretenimento', 'Culture and entertainment', 'permitida'],
+  ['iab1_games', 'Jogos', 'Games', 'permitida'],
+  ['iab1_business', 'Negócios e produtividade', 'Business and productivity', 'permitida'],
+  ['iab1_finance', 'Finanças', 'Finance', 'revisão'],
+  ['iab1_care', 'Cuidados pessoais e bem-estar', 'Personal care and wellness', 'revisão'],
+  ['iab1_health', 'Saúde e medicamentos', 'Health and medicines', 'restrita'],
+  ['iab1_alcohol', 'Álcool', 'Alcohol', 'bloqueada'],
+  ['iab1_gambling', 'Apostas', 'Gambling', 'bloqueada'],
+  ['iab1_politics', 'Política e eleições', 'Politics and elections', 'bloqueada'],
+  ['iab1_adult', 'Conteúdo adulto', 'Adult content', 'bloqueada'],
+].map(([id, pt, en, rule]) => Object.freeze({ id, label: Object.freeze({ pt, en }), rule })));
+const TARGETING_FIELDS = ['version', 'category', 'interests_any', 'terminal_type', 'locales', 'countries', 'hours_local'];
+const PROFILE_TOPICS = new Set(TAXONOMY_V1.filter((x) => x.rule === 'permitida').map((x) => x.id));
+
+/** Valida os critérios públicos da campanha, sem receber perfil de usuário. */
+function validateTargeting(value) {
+  const errors = [];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, errors: ['targeting deve ser objeto'] };
+  for (const key of Object.keys(value)) if (!TARGETING_FIELDS.includes(key)) errors.push(`campo desconhecido: ${key}`);
+  if (value.version !== 1) errors.push('version deve ser 1');
+  const category = TAXONOMY_V1.find((x) => x.id === value.category);
+  if (!category) errors.push('category desconhecida');
+  else if (category.rule === 'bloqueada') errors.push('category bloqueada');
+  const list = (key, valid) => {
+    if (value[key] === undefined) return;
+    if (!Array.isArray(value[key]) || value[key].length > 100 || !value[key].every(valid) || new Set(value[key]).size !== value[key].length) errors.push(`${key} inválido`);
+  };
+  list('interests_any', (x) => PROFILE_TOPICS.has(x));
+  list('terminal_type', (x) => TERMINAL_TYPES.includes(x));
+  list('locales', (x) => typeof x === 'string' && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(x));
+  list('countries', (x) => typeof x === 'string' && /^[A-Z]{2}$/.test(x));
+  list('hours_local', (x) => Number.isInteger(x) && x >= 0 && x <= 23);
+  if (category && category.rule === 'restrita' && Array.isArray(value.interests_any) && value.interests_any.length) errors.push('category restrita não permite interesses');
+  return { ok: errors.length === 0, errors };
+}
+Object.assign(module.exports, { TAXONOMY_V1, TARGETING_FIELDS, validateTargeting });

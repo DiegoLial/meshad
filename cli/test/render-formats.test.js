@@ -168,3 +168,14 @@ test('colors: ascii_panel art text takes the brand colour at each depth; NO_COLO
     assert.ok(body(mk(bad), { COLORTERM: 'truecolor' }).includes('\x1b[1;36mAcme'), JSON.stringify(bad));
   }
 });
+
+test('NO_COLOR: nenhum anúncio de exemplo sai com cor (negrito e sublinhado podem ficar)', () => {
+  const { HYPOTHETICAL_ADS } = require('../src/hypothetical');
+  const { formatAd: fmt } = require('../src/render');
+  for (const ad of HYPOTHETICAL_ADS) {
+    for (const cols of [40, 80, 120]) {
+      const out = [].concat(fmt(ad, cols, 24, { NO_COLOR: '1' })).join('\n');
+      assert.doesNotMatch(out, /\x1b\[(?:[0-9;]*;)?(?:3[0-9]|4[0-9]|9[0-7]|10[0-7])(?:;[0-9;]*)?m/, `${ad.ad_id} ${cols}`);
+    }
+  }
+});

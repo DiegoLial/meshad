@@ -4,18 +4,21 @@ const readline = require('node:readline/promises');
 const config = require('../config');
 const i18n = require('../i18n');
 const interests = require('../interests');
+const adsInterests = require('../ad-interests');
 const { c, parseFlags } = require('../util');
 
 const HELP = `
-  meshad interests — optional, local-only dev/AI headlines while you wait
+  meshad interests — optional, local-only news and ad topics
 
   Usage:
     meshad interests                          (in a terminal) pick topics interactively
     meshad interests edit                     same as above (alias: pick)
     meshad interests add <topic...> [--yes]   declare topics (asks consent the first time)
-    meshad interests list                     show your topics and status (alias: show)
+    meshad interests list                     show news and ad topics and status
+    meshad interests set <id...>              set local ad topics
+    meshad interests --ads on|off             enable or revoke ad consent
     meshad interests remove <topic...>        drop topics
-    meshad interests clear                    wipe topics + consent + the headline cache
+    meshad interests clear                    clear ad topics; if absent, clear news topics and cache
     meshad interests enable [--yes]           show headlines in \`meshad run\`
     meshad interests disable                  stop showing headlines (keeps topics)
     meshad interests topics                   list every valid topic
@@ -89,15 +92,22 @@ module.exports = async function interestsCmd(_cmd, argv) {
   const cfg = config.load();
   i18n.init(cfg);
   const { t } = i18n;
-  const { flags, rest } = parseFlags(argv, { yes: 'bool', help: 'bool' });
+  const { flags, rest } = parseFlags(argv, { yes: 'bool', help: 'bool', ads: 'string' });
   const sub = rest[0];
   const tty = !!(process.stdin.isTTY && process.stdout.isTTY);
+  const dir = config.configDir();
+  if (Object.hasOwn(flags, 'ads')) {
+    if (!['on', 'off'].includes(flags.ads) || sub) { console.error(t('adsInterests.usage')); return 2; }
+    const state = adsInterests.load(dir);
+    adsInterests.save(dir, { ...state, enabled: flags.ads === 'on', consented_at: flags.ads === 'on' ? new Date().toISOString() : null });
+    console.log(t(flags.ads === 'on' ? 'adsInterests.on' : 'adsInterests.off'));
+    return 0;
+  }
   const interactive = sub === 'edit' || sub === 'pick' || (!sub && !flags.help && tty);
   if (!interactive && (flags.help || !sub || sub === 'help')) {
     console.log(HELP);
     return sub || flags.help ? 0 : 2;
   }
-  const dir = config.configDir();
   if (interactive) {
     if (!tty) {
       console.error(`${c.red('error:')} ${t('interests.needTty')}`);
@@ -117,9 +127,20 @@ module.exports = async function interestsCmd(_cmd, argv) {
       return 0;
 
     case 'list':
-    case 'show':
+    case 'show': {
       printState(state, t);
+      const ads = adsInterests.load(dir);
+      console.log(`${t('adsInterests.title')} — ${ads.enabled ? t('interests.statusOn') : t('interests.statusOff')}`);
+      for (const topic of adsInterests.TOPICS) console.log(`  ${ads.topics.includes(topic.id) ? '[x]' : '[ ]'} ${topic.id} — ${topic.label[i18n.locale() === 'pt-BR' ? 'pt' : 'en']}`);
       return 0;
+    }
+
+    case 'set': {
+      if (!args.length || args.some((id) => !adsInterests.IDS.has(id))) { console.error(t('adsInterests.invalid')); return 2; }
+      adsInterests.save(dir, { ...adsInterests.load(dir), topics: args });
+      console.log(t('adsInterests.saved'));
+      return 0;
+    }
 
     case 'add': {
       const topics = parseTopics(args, t);
@@ -145,8 +166,11 @@ module.exports = async function interestsCmd(_cmd, argv) {
     }
 
     case 'clear':
-      interests.clearInterests(dir);
-      console.log(`  ${c.green('✓')} ${t('interests.cleared')}`);
+      // Com perfil de anúncios, limpar anúncios não revoga notícias. Sem ele,
+      // preservamos o comando histórico de limpeza das notícias.
+      if (require('node:fs').existsSync(require('node:path').join(dir, adsInterests.FILE))) adsInterests.clear(dir);
+      else interests.clearInterests(dir);
+      console.log(`  ${c.green('✓')} ${t('adsInterests.cleared')}`);
       return 0;
 
     case 'enable': {

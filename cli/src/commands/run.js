@@ -28,6 +28,10 @@ const interests = require('../interests');
 const { NewsCache } = require('../news');
 const { formatNews } = require('../news-render');
 const { maybeRunOnboarding } = require('../onboarding');
+const adInterests = require('../ad-interests');
+const { CandidatePool } = require('../candidate-selection');
+const { validateTargeting, isTerminalType } = require('../schema');
+const { meshFetch } = require('../net');
 
 const HELP = `
   meshad run -- <command> [args...] — wrap any agent CLI
@@ -128,6 +132,10 @@ module.exports = async function run(_cmd, argv) {
   const paused = config.isPaused(cfg);
   const telemetry = cfg.dev_mode ? new NullTelemetry() : new Telemetry({ dir, apiUrl });
   const adcache = new AdCache({ dir, apiUrl });
+  const candidateHistory = config.readJson('ad-caps.json', []);
+  const candidatePool = new CandidatePool({ apiUrl, egress: meshFetch, getPublicKey: () => adcache.getPublicKey(),
+    validateTargeting, isTerminalType, history: Array.isArray(candidateHistory) ? candidateHistory : [],
+    saveHistory: (history) => config.writeJson('ad-caps.json', history) });
   // Local-only interests (never uploaded). News is its own channel: it never
   // goes through the fsm, is never billed and never emits an impression.
   const interestsState = interests.loadInterests(dir);
@@ -196,6 +204,8 @@ module.exports = async function run(_cmd, argv) {
     .then((a) => (ads = a))
     .catch(() => {});
 
+  if (!cfg.dev_mode && !paused && adInterests.load(dir).enabled) candidatePool.refresh();
+
   if (newsActive) newscache
     .getFeed()
     .then((f) => (newsFeed = f))
@@ -227,7 +237,7 @@ module.exports = async function run(_cmd, argv) {
     for (const action of fsm.idleEnd(Date.now(), visibleMs)) {
       if (action.type === 'clear') {
         animator.stop(); // FIRST, synchronous — the <100ms invariant
-      } else if (action.type === 'impression' && shownAd) {
+      } else if (action.type === 'impression' && shownAd && shownAd.billable !== false) {
         telemetry.enqueue(makeEvent(cfg, 'impression', { ad_id: shownAd.ad_id, duration_ms: action.displayed_ms, surface: shownSurface }));
       } else if (action.type === 'idle_end') {
         telemetry.enqueue(makeEvent(cfg, 'idle_end', { duration_ms: action.duration_ms }));
@@ -343,16 +353,22 @@ module.exports = async function run(_cmd, argv) {
       return;
     }
     // Outside tmux, explicit --play never bills a footer ad (nothing to bill without a split).
-    if (!play && !paused && !shownAd && ads.length > 0) {
+    const adProfile = adInterests.load(dir);
+    if (!cfg.dev_mode && !paused && adProfile.enabled) candidatePool.refreshIfNeeded();
+    const localAd = !cfg.dev_mode && !paused && adProfile.enabled ? candidatePool.select({
+      profile: { consent: !!adProfile.consented_at, topics: adProfile.topics }, terminalType: cfg.terminal_type_default,
+      locale: Intl.DateTimeFormat().resolvedOptions().locale,
+    }) : null;
+    const eligibleLocalAd = localAd && now - fsm.idleStartAt >= localAd.min_wait_ms ? localAd : null;
+    if (!play && !paused && !shownAd && (ads.length > 0 || eligibleLocalAd)) {
       for (const action of fsm.tick(now)) {
         if (action.type === 'display') {
-          shownAd = adcache.nextAd(ads) || ads[0]; // one unit per wait, rotating through the ranked pack
-          shownSurface = 'footer';
+          const ad = eligibleLocalAd || adcache.nextAd(ads) || ads[0]; // one unit per wait, rotating through the ranked pack
           // Static creatives yield a single-step timeline, so this is the same
           // single synchronous write they always were.
           const cols = process.stdout.columns || 80;
           const rows = process.stdout.rows || 24;
-          const timeline = buildTimeline(shownAd, cols, rows);
+          const timeline = buildTimeline(ad, cols, rows);
           shownNews = false; // the ad takes over the zone
           if (newsActive && newsFeed.length > 0) {
             const newsLines = formatNews(newscache.nextHeadlines(newsFeed, interestsState.topics, 2), cols);
@@ -362,7 +378,13 @@ module.exports = async function run(_cmd, argv) {
               for (const st of timeline.steps) st.lines = [...st.lines, ...newsLines];
             }
           }
-          animator.play(timeline);
+          if (animator.play(timeline)) {
+            shownAd = ad;
+            shownSurface = 'footer';
+            if (ad.billable === false) candidatePool.record(ad);
+          } else {
+            fsm.abortDisplay(); // nothing reached the screen: no impression can follow
+          }
         }
       }
     }

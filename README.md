@@ -53,7 +53,7 @@ offline — no network, nothing saved.
 
 The published [`@meshad/cli`](https://www.npmjs.com/package/@meshad/cli)
 package is still version 0.2.0. This repository’s [`cli/`](cli) mirror is
-version 0.5.0, with seven games and an optional news view. To install the
+version 0.5.0, with ten games (three of them daily puzzles) and an optional news view. To install the
 mirror from a clone:
 
 ```bash

@@ -40,7 +40,15 @@ const PALETTE = Object.freeze({
 /** Wait heat ramp, night → ember: the sky of the game while the agent thinks. */
 const HEAT_STOPS = ['#0b1020', '#2a1650', '#5a1a3a', '#7a3010'];
 
+/**
+ * MESHAD_COLOR=truecolor|256|16|none força a profundidade (gravações/VHS, multiplexadores que não
+ * anunciam COLORTERM). É uma escolha explícita e vence a detecção, inclusive NO_COLOR; sem ela vale tudo como antes.
+ */
+const DEPTHS = ['none', '16', '256', 'truecolor'];
+
 function detectDepth(env = process.env, isTTY = !!(process.stdout && process.stdout.isTTY)) {
+  const forced = String(env.MESHAD_COLOR || '').toLowerCase();
+  if (DEPTHS.includes(forced)) return forced;
   if (env.NO_COLOR !== undefined) return 'none'; // any value, per no-color.org
   if (!isTTY || env.TERM === 'dumb') return 'none';
   const ct = String(env.COLORTERM || '').toLowerCase();

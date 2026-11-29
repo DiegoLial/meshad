@@ -62,6 +62,15 @@ class IdleStateMachine {
   }
 
   /**
+   * The 'display' never reached the screen (terminal too small to disclose,
+   * not a TTY, malformed ad). The wait keeps its one attempt, but nothing was
+   * shown: no clear, no impression, no slot of the frequency cap.
+   */
+  abortDisplay() {
+    if (this.state === 'displaying') this.displayStartAt = null;
+  }
+
+  /**
    * Output resumed / process exited. Absolute priority: valid from any state.
    * Returns actions in execution order — 'clear' always first.
    * `visibleMs` (optional) replaces the time since display start as the
@@ -73,7 +82,7 @@ class IdleStateMachine {
 
     const idleDuration = Math.max(0, now - this.idleStartAt);
 
-    if (this.state === 'displaying') {
+    if (this.state === 'displaying' && this.displayStartAt !== null) {
       actions.push({ type: 'clear' });
       const displayedMs = Number.isFinite(visibleMs) ? Math.max(0, visibleMs) : Math.max(0, now - this.displayStartAt);
       if (displayedMs >= MIN_DISPLAY_FOR_IMPRESSION_MS) {
