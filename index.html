@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MeshAd — privacy-first monetization for AI coding agents</title>
-  <meta name="description" content="MeshAd turns an AI agent's idle thinking time into revenue for the developer running it — one signed, sponsored line in the terminal, gone the instant the answer arrives. Never reads prompts, code, or responses.">
+  <meta name="description" content="MeshAd turns an AI agent's idle thinking time into revenue for the developer running it — signed sponsored placements in the terminal, removed when activity resumes. Never reads prompts, code, or responses.">
   <style>
     :root {
       color-scheme: dark;
@@ -122,20 +122,19 @@
         <h1>Your wait becomes <span class="accent">revenue</span>.</h1>
         <p class="lede">
           MeshAd turns the seconds your AI coding agent spends thinking into income
-          for the developer running it — one signed, clearly-labeled sponsored line,
-          gone the instant the answer arrives. It never reads your prompts, your code,
-          or your files.
+          for the developer running it when eligible campaigns generate earnings — a signed, clearly labeled placement during a detected wait. When activity
+          resumes, removal is triggered. MeshAd never reads your prompts, code, or responses.
         </p>
         <div class="actions">
           <a class="btn btn-primary" href="https://meshad.io/publisher">Start earning →</a>
           <a class="btn btn-ghost" href="https://meshad.io/advertiser">Reach developers mid-flow →</a>
         </div>
         <div class="stat-row">
-          <span>70/30 revenue share</span>
+          <span>60% of net revenue to developers</span>
           <span>·</span>
           <span>Ed25519-signed creatives</span>
           <span>·</span>
-          <span>second-price auction, no minimums</span>
+          <span>second-price auction</span>
         </div>
       </div>
       <div class="terminal">
@@ -166,19 +165,19 @@
         <div class="card">
           <p class="step-n">02</p>
           <h3>Advertisers bid</h3>
-          <p>Any company self-serves a campaign into a second-price auction — no minimums, no salesperson.</p>
+          <p>Advertisers can submit campaigns for a second-price auction, subject to eligibility and review.</p>
           <code class="snippet">POST /v1/campaigns</code>
         </div>
         <div class="card">
           <p class="step-n">03</p>
           <h3>Wait</h3>
-          <p>When the agent thinks for 8+ seconds, one sponsored line/block/panel renders. Cleared in under 100ms.</p>
+          <p>The CLI detects a wait from output timing and may show a sponsored line, block, or panel. Activity resuming triggers removal.</p>
           <code class="snippet">⠋ Thinking...</code>
         </div>
         <div class="card">
           <p class="step-n">04</p>
-          <h3>Everyone earns</h3>
-          <p>Every viewable impression is priced by the auction, split 70/30, posted to a double-entry ledger.</p>
+          <h3>Publisher earnings</h3>
+          <p>Eligible ad activity is recorded in a ledger; publisher earnings mature after 30 days.</p>
           <code class="snippet">$ meshad earnings</code>
         </div>
       </div>
@@ -203,13 +202,12 @@
     <section class="border-t">
       <h2 class="eyebrow">privacy is the product</h2>
       <p class="lede">
-        The client can only emit five signals — the schema is public, versioned, and
-        enforced on both ends. A batch with any extra field is rejected in full.
+        Telemetry uses a public, validated schema. Device registration, ad retrieval, the voluntary leaderboard and news feed use separate requests.
       </p>
       <div class="grid3">
         <div class="card">
           <h3>0 prompts, ever</h3>
-          <p>Only timing metadata leaves the machine: when the agent starts/stops thinking, a rotatable anonymous ID, and the terminal type.</p>
+          <p>MeshAd never reads prompts, code, or responses. Telemetry includes event timing, a rotatable anonymous ID, terminal type and SDK version, with event-specific fields.</p>
         </div>
         <div class="card">
           <h3>Terminal-native</h3>
@@ -217,7 +215,7 @@
         </div>
         <div class="card">
           <h3>Publisher revenue</h3>
-          <p>60% of net revenue to the developer (70% for the first 12 months for the first 1,000 developers), in a double-entry ledger. Payouts: coming soon, via Stripe Connect, PayPal and USDC (Solana), with manual review at the start.</p>
+          <p>60% of net revenue to the developer (70% for the first 12 months for the first 1,000 developers), in a double-entry ledger. Payout requests require admin approval and configuration. Stripe Connect requires KYC (US$10 minimum); USDC is manual (US$50 minimum). Earnings mature after 30 days. PayPal depends on availability. There is no paid volume to report yet.</p>
         </div>
       </div>
     </section>
@@ -227,11 +225,7 @@
       <div class="shots">
         <figure>
           <img src="assets/meshad-landing.png" alt="MeshAd landing page, showing the hero, a fictional Acme Cloud example ad, and supported CLIs">
-          <figcaption>The live product at meshad.io — example advertisers are fictional</figcaption>
-        </figure>
-        <figure>
-          <img src="assets/meshad-publisher.png" alt="MeshAd publisher dashboard, showing a zero balance, founder revenue share, and payouts coming soon via Stripe Connect, PayPal and USDC">
-          <figcaption>Publisher dashboard — demo account, payouts coming soon via Stripe Connect, PayPal and USDC</figcaption>
+          <figcaption>Landing preview — example advertisers are fictional. The core Caddy configuration routes meshad.io to the dashboard, not this page.</figcaption>
         </figure>
         <figure>
           <img src="assets/meshad-advertiser.png" alt="MeshAd advertiser dashboard, showing a zero balance and fictional draft campaigns">
@@ -241,14 +235,17 @@
     </section>
 
     <section class="border-t">
+      <h2 class="eyebrow">on core main · coming in the next deploy</h2>
+      <p class="lede">Colored daily puzzles, prototype VS Code and Chrome extensions, and an SDK example with a real agent are on core main. They are not yet in this CLI mirror or deployed to meshad.io.</p>
+      <p>Experimental privacy-first targeting is disabled by default and requires consent. Interests are chosen on the device; everyone receives the same candidate pack and selection happens locally. Health and medicine campaigns cannot target interests and are for a general audience. Experimental candidates are not billed; no revenue improvement is promised.</p>
+    </section>
+
+    <section class="border-t">
       <h2 class="eyebrow">install the CLI</h2>
       <div class="install-box">
-        <p class="lede" style="margin-bottom:0">Install with the script (<code>@meshad/cli</code> 0.5.0). The source also lives in <code>cli/</code> in this repo — mirrored here so it can be installed without access to the private core platform. The npm package is not yet at 0.5.0.</p>
-        <code class="cmd">curl -fsSL https://meshad.io/install | sh</code>
-        <p class="lede" style="margin-bottom:0">Try it first, no account — fictional ads, offline:</p>
-        <code class="cmd">npx @meshad/cli demo</code>
-        <p class="lede" style="margin-bottom:0">or with the install script:</p>
-        <code class="cmd">curl -fsSL https://meshad.io/install | sh</code>
+        <p class="lede" style="margin-bottom:0">Install the CLI, then try fictional ads offline without an account:</p>
+        <code class="cmd">curl -fsSL https://meshad.io/install | sh<br>meshad demo</code>
+        <p class="lede" style="margin-bottom:0">The published <code>@meshad/cli</code> npm package is still version 0.2.0. To install this repository’s <code>cli/</code> mirror (0.5.0), run <code>npm install -g ./cli</code> from a clone.</p>
         <p class="lede" style="margin-bottom:0">Vendors embedding MeshAd: <code>npm install @meshad/sdk</code> (0.2.1) — see <a href="https://meshad.io/sdk">meshad.io/sdk</a> (quickstart, privacy, API and signed-pack verification) or <a href="https://meshad.io/docs/sdk">/docs/sdk</a>.</p>
         <a class="btn btn-ghost" href="https://github.com/DiegoLial/meshad/blob/main/cli/README.md">Read the CLI docs →</a>
       </div>
