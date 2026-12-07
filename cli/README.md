@@ -57,7 +57,7 @@ meshad play            # menu com todos os jogos, placar e manchetes
 meshad run --play -- claude   # dentro do tmux: abre o jogo num split quando a espera passa do min_wait
 ```
 
-> **Jogos v2:** Faróis, Equilíbrio e Trilha estão disponíveis no CLI em produção (instalado por `curl -fsSL https://meshad.io/install | sh`), com um card patrocinado abaixo do jogo nas superfícies fora do terminal (documentado no core). O `@meshad/cli` no npm continua em 0.2.0 e não os inclui.
+> **Jogos v2:** Faróis, Equilíbrio e Trilha estão disponíveis no CLI em produção (instalado por `curl -fsSL https://meshad.io/install | sh`), com um card patrocinado abaixo do jogo nas superfícies fora do terminal (documentado no core).
 
 `play` é um processo separado, com TTY próprio (tela alternativa): ele nunca lê nem repassa o stdin do agente. A única ponte com `meshad run --play` é o arquivo `play-state.json` no diretório de config (`{"state":"waiting"|"idle","ts":…}`, escrita atômica) — o jogo congela quando o agente está respondendo e retoma quando volta a pensar; Espaço continua jogando (free-play). Sem `run --play` e sem ter entrado no placar, `meshad play` é free-play local: nenhuma telemetria, nenhuma impressão, nenhuma rede. Mesma data UTC + mesmo jogo = mesma semente (mesma palavra, mesmos obstáculos); ao fim sai uma string para copiar, sem link.
 
@@ -69,6 +69,17 @@ Patrocínio: um anúncio `ascii_panel` pode trazer `render.game` (um dos ids de 
 
 ## Instalar como usuário final (fora do monorepo)
 
+O CLI está disponível no [npm](https://www.npmjs.com/package/@meshad/cli) na versão **0.5.0**:
+
+```bash
+npm install -g @meshad/cli
+meshad --version
+meshad demo   # anúncios fictícios, offline, sem conta
+meshad init   # opt-in explícito + registro
+```
+
+Se preferir, use o instalador do site:
+
 ```bash
 curl -fsSL https://meshad.io/install | sh   # caminho principal: instala o tarball 0.5.0, checa Node/npm e já roda `meshad init`
 meshad demo                                  # anúncios fictícios, offline, sem conta
@@ -76,7 +87,7 @@ meshad init
 # a partir do repositório (este diretório): npm install -g .
 ```
 
-Este `package.json` e a produção estão na versão **0.5.0**. O pacote npm `@meshad/cli` ainda está em **0.2.0** (verificado em 2026-11-29) e **não é equivalente** ao 0.5.0: não use `npm install -g @meshad/cli` nem `npx @meshad/cli`.
+Para conferir a versão publicada sem instalar globalmente: `npx @meshad/cli --version`.
 
 ## Privacidade em 10 linhas
 
