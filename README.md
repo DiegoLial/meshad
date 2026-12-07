@@ -43,6 +43,15 @@ AI agents spend real time thinking, planning, indexing and executing. MeshAd tur
 
 ## Install the CLI
 
+Install the CLI from [npm](https://www.npmjs.com/package/@meshad/cli) (version 0.5.0):
+
+```bash
+npm install -g @meshad/cli
+meshad --version
+```
+
+Or use the website installer:
+
 ```bash
 curl -fsSL https://meshad.io/install | sh
 meshad init
@@ -51,10 +60,8 @@ meshad init
 Try it first, with no account: after install, `meshad demo` plays fictional ads
 offline — no network, nothing saved.
 
-The published [`@meshad/cli`](https://www.npmjs.com/package/@meshad/cli)
-package is still version 0.2.0. This repository’s [`cli/`](cli) mirror is
-version 0.5.0, with ten games (three of them daily puzzles) and an optional news view. To install the
-mirror from a clone:
+The CLI includes ten games (three of them daily puzzles) and an optional news view.
+To install from the public [`cli/`](cli) source instead:
 
 ```bash
 git clone https://github.com/DiegoLial/meshad.git
@@ -66,7 +73,7 @@ See [`cli/README.md`](cli/README.md) for usage, games and the privacy contract. 
 
 ## Embed the SDK
 
-AI-tool vendors can embed MeshAd with [`@meshad/sdk`](https://www.npmjs.com/package/@meshad/sdk) 0.2.1:
+AI-tool vendors can embed MeshAd with [`@meshad/sdk`](https://www.npmjs.com/package/@meshad/sdk) (version 0.2.2):
 
 ```bash
 npm install @meshad/sdk
@@ -151,7 +158,7 @@ dashboard, not this repository’s `index.html`.
 - Payout requests and admin approval are implemented. Earnings mature after 30 days; Stripe Connect requires KYC and has a US$10 minimum, while manual USDC has a US$50 minimum. PayPal depends on availability; all methods depend on configuration.
 
 ```bash
-meshad demo  # after installing via the script or the local cli/ mirror
+meshad demo  # after installing via npm, the website installer, or the local cli/ mirror
 ```
 
 ## Games, extensions and targeting
